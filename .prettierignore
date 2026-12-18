@@ -1,0 +1,9 @@
+node_modules
+drizzle
+audit/node_modules
+audit/runs
+bun.lock
+audit/bun.lock
+*.yaml
+*.yml
+*.md

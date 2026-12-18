@@ -1,0 +1,6 @@
+.git
+node_modules
+audit/node_modules
+audit/runs
+*.env
+.env*

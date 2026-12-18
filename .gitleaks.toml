@@ -1,0 +1,5 @@
+title = "storefront secret scan"
+
+[allowlist]
+description = "Historical public-release commit contains a documented synthetic webhook vector only; current files are scanned normally."
+commits = ["f4e74025af298034d698a2c040eab51f28fe3fe2"]

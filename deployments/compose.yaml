@@ -1,0 +1,42 @@
+# Local development against Stitch Express test mode. Export STITCH_CLIENT_ID (test-...),
+# STITCH_CLIENT_SECRET and STITCH_WEBHOOK_SECRET (whsec_...) first; live credentials are refused.
+# The tokens and database password below are throwaway development values.
+x-image: &image
+  build:
+    context: ..
+  read_only: true
+
+x-database: &database
+  DATABASE_URL: postgres://storefront:storefront@db:5432/storefront
+
+services:
+  db:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    environment: { POSTGRES_USER: storefront, POSTGRES_PASSWORD: storefront, POSTGRES_DB: storefront }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "storefront"], interval: 1s, retries: 60 }
+
+  migrate:
+    <<: *image
+    command: ["migrate"]
+    environment:
+      <<: *database
+      STOREFRONT_BOOTSTRAP_TENANT: dev-tenant
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    <<: *image
+    command: ["serve"]
+    environment:
+      <<: *database
+      STOREFRONT_SERVICE_TENANT: dev-tenant
+      STOREFRONT_CLIENT_TOKEN: dev-only-client-token-change-me-0123
+      STOREFRONT_OPERATOR_TOKEN: dev-only-operator-token-change-me-01
+      STOREFRONT_VIEWER_TOKEN: dev-only-viewer-token-change-me-0123
+      STITCH_BASE_URL: https://express.stitch.money
+      STITCH_CLIENT_ID: ${STITCH_CLIENT_ID:?set a Stitch Express test client ID}
+      STITCH_CLIENT_SECRET: ${STITCH_CLIENT_SECRET:?set the test client secret}
+      STITCH_WEBHOOK_SECRET: ${STITCH_WEBHOOK_SECRET:?set the webhook signing secret}
+      RECONCILE_INTERVAL_MS: "60000"
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck: { test: ["CMD", "bun", "src/main.ts", "probe"], interval: 2s, retries: 30 }
+    depends_on: { migrate: { condition: service_completed_successfully } }

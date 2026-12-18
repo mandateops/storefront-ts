@@ -1,0 +1,16 @@
+# The complete local test run in containers: formatting, lint, type checks, unit and integration tests
+# against a throwaway PostgreSQL. No provider credential of any kind is used.
+services:
+  db:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    environment: { POSTGRES_USER: storefront, POSTGRES_PASSWORD: storefront, POSTGRES_DB: storefront_test }
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "storefront"], interval: 1s, retries: 60 }
+
+  test:
+    build:
+      context: ..
+      target: test
+    environment:
+      TEST_DATABASE_URL: postgres://storefront:storefront@db:5432/storefront_test
+    depends_on: { db: { condition: service_healthy } }
