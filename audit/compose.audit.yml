@@ -1,0 +1,45 @@
+# Storefront as a MandateOps audit system under test. The audit host supplies the service tokens,
+# the stand-in provider's URL, its synthetic credential and the notification secret at start. No
+# ports are published and no networks are declared, as the runner requires.
+x-image: &image
+  build:
+    context: .  # the repository root: the audit config sets it as the Compose project directory
+
+x-database: &database
+  DATABASE_URL: postgres://storefront:synthetic-test-only@db:5432/storefront
+
+services:
+  db:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    environment: { POSTGRES_USER: storefront, POSTGRES_PASSWORD: synthetic-test-only, POSTGRES_DB: storefront }
+    healthcheck: { test: ["CMD", "pg_isready", "--host", "127.0.0.1", "-U", "storefront"], interval: 1s, timeout: 3s, retries: 60 }
+
+  migrate:
+    <<: *image
+    command: ["migrate"]
+    environment:
+      <<: *database
+      STOREFRONT_BOOTSTRAP_TENANT: audit-tenant
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    <<: *image
+    command: ["serve"]
+    environment:
+      <<: *database
+      STOREFRONT_SERVICE_TENANT: audit-tenant
+      STITCH_CLIENT_ID: test-mandateops-audit
+      STITCH_WEBHOOK_SECRET: ${STITCH_WEBHOOK_SECRET:-whsec_c3ludGhldGljLWF1ZGl0LW9ubHk=}
+      # Declared to the audit host in storefront.audit.test.ts: retryDelayMs, leaseMs, quiescenceMs.
+      LEASE_MS: "3000"
+      RETRY_DELAY_MS: "500"
+      STITCH_TIMEOUT_MS: "2000"
+      WORKER_POLL_MS: "100"
+      REFUND_UNKNOWN_POLICY: retry_same_key
+      # The audit sets one of Storefront's seeded defects through the run's environment; none by default.
+      STOREFRONT_SEEDED_DEFECT: ${STOREFRONT_SEEDED_DEFECT:-none}
+      # Status reads are not routes the test provider declares; reconciliation stays off here.
+      RECONCILE_INTERVAL_MS: "0"
+      # Tokens, the Stitch Express secret, its base URL and the webhook secret come from the lab.
+    healthcheck: { test: ["CMD", "bun", "src/main.ts", "probe"], interval: 1s, timeout: 3s, retries: 60 }
+    depends_on: { migrate: { condition: service_completed_successfully } }
