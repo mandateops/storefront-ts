@@ -14,8 +14,8 @@
  */
 import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { auditRun, defineAdapter, defineConfig, runLimit } from "@mandateops/audit";
-import type { AuditConfig, AuditResult, Fixture, ProviderFormat } from "@mandateops/audit";
+import { Action, Outcome, auditRun, defineAdapter, defineConfig, runLimit } from "@mandateops/audit";
+import type { ExpectedOutcome, AuditConfig, AuditResult, Fixture, ProviderFormat } from "@mandateops/audit";
 import { statusReading } from "./reading.ts";
 import {
   createIntent,
@@ -161,14 +161,14 @@ async function openLink(
   fixture: Fixture,
   opened: Opened,
   reference: string,
-  outcome: "exactly_one_effect" | "no_effect",
+  outcome: ExpectedOutcome,
 ): Promise<string> {
   const session = sessionOf(fixture);
   const authorised = await fixture.provider.expectPayment({
     reference,
     ...TERMS,
     amountMinor: "2500",
-    action: "collection",
+    action: Action.Collection,
     outcome,
   });
   const intentId = await createIntent(session, {
@@ -235,7 +235,7 @@ test(
       configFor("storefront paid link redelivered", opened),
       async (fixture) => {
         const session = sessionOf(fixture);
-        const intentId = await openLink(fixture, opened, "ORDER-AUDIT-PAID", "exactly_one_effect");
+        const intentId = await openLink(fixture, opened, "ORDER-AUDIT-PAID", Outcome.ExactlyOneEffect);
         const settled = await fixture.provider.settle(await providerLinkId(session, intentId));
         if (settled.effectId === null) throw new Error(`settle refused: ${settled.refused}`);
         await waitForStatus(session, intentId, ["paid", "review_required"]);
@@ -252,7 +252,7 @@ test(
   async () => {
     const opened: Opened = {};
     const result = await auditRun(configFor("storefront unpaid link", opened), async (fixture) => {
-      await openLink(fixture, opened, "ORDER-AUDIT-UNPAID", "no_effect");
+      await openLink(fixture, opened, "ORDER-AUDIT-UNPAID", Outcome.NoEffect);
     });
     expectVerdict("unpaid", result);
   },
@@ -272,7 +272,7 @@ test(
           fixture,
           opened,
           "ORDER-AUDIT-REFUND",
-          "exactly_one_effect",
+          Outcome.ExactlyOneEffect,
         );
         const settled = await fixture.provider.settle(await providerLinkId(session, intentId));
         if (settled.effectId === null) throw new Error(`settle refused: ${settled.refused}`);
